@@ -10,6 +10,7 @@ export const DEFAULTS = {
   postRoll: 2,
   fontFamily: "",
   fontWeight: 700,
+  fontStyle: "normal",
   tabular: true,
   shadow: "soft",
   outlineWidth: 3,
@@ -147,6 +148,7 @@ export const withPreset = (settings, preset) => {
     "preRoll",
     "postRoll",
     "fontFamily",
+    "fontStyle",
   ]) {
     next[key] = settings[key];
   }

@@ -84,7 +84,7 @@ export const sampleClip = (clip, seconds) => {
 };
 
 const font = (settings, size, weight = settings.fontWeight) =>
-  `${weight} ${size}px ${settings.fontFamily}`;
+  `${settings.fontStyle === "italic" ? "italic " : ""}${weight} ${size}px ${settings.fontFamily}`;
 
 const applyShadow = (ctx, settings, k) => {
   if (settings.shadow === "soft") {

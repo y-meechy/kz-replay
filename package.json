@@ -29,6 +29,16 @@
     "hooks:install": "git config core.hooksPath .githooks"
   },
   "dependencies": {
+    "@fontsource/bebas-neue": "^5.3.1",
+    "@fontsource/chakra-petch": "^5.3.1",
+    "@fontsource/exo-2": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/michroma": "^5.3.1",
+    "@fontsource/orbitron": "^5.3.1",
+    "@fontsource/oxanium": "^5.3.1",
+    "@fontsource/rajdhani": "^5.3.1",
+    "@fontsource/russo-one": "^5.3.1",
+    "@fontsource/share-tech-mono": "^5.3.1",
     "@gltf-transform/cli": "^4.4.2",
     "@gltf-transform/core": "^4.4.2",
     "@gltf-transform/extensions": "^4.4.2",

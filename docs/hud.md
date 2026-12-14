@@ -20,7 +20,11 @@ Three steps, laid out in the order a creator takes them:
    link. "Type your split times in by hand" skips the replay.
 2. **Style it.** Pick a preset (each shows a live thumbnail of the run), then
    click the timer, speed or keys in the preview or the list to change its size,
-   colour and position. Dragging snaps to the centre lines. The Splits tab loads
+   colour and position. Drag an element to move it (it snaps to the centre
+   lines), pull a corner handle to resize it, or press + and −. Ten bundled
+   font styles (wide, sci-fi, digital, condensed and so on, see
+   `viewer/hud/fonts.js`) sit next to installed and uploaded fonts, with
+   weight, italic and outline options. The Splits tab loads
    a comparison run and lets every split be edited.
 3. **Export.** The dialog asks which editor the creator uses and picks the format
    from that (below), plus resolution, frame rate and how much to keep before the

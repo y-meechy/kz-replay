@@ -36,6 +36,10 @@ Optional asset retrieval also uses
 their dependencies retain their own copyright notices and license terms. They are
 downloaded as tools; their licenses are not replaced by this project's AGPL license.
 
+The HUD overlay page bundles typefaces from the `@fontsource/*` npm packages
+(Michroma, Orbitron, Share Tech Mono, Rajdhani, Bebas Neue, Russo One, Oxanium,
+Chakra Petch, Exo 2, JetBrains Mono), all under the SIL Open Font License 1.1.
+
 The npm packages listed in `package.json` likewise retain their own licenses. See
 their package metadata and distributed license files before redistribution.
 

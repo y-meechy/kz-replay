@@ -16,6 +16,7 @@ import { buildHudTimeline, compareSplits } from "../../src/hudTimeline.js";
 import { parseRecordIds } from "../src/loadRun.js";
 import { escapeHtml } from "../src/format.js";
 import { drawFrame, formatClock, formatSplitDelta } from "./draw.js";
+import { FONT_STYLES } from "./fonts.js";
 import { exportPngSequence, exportVideo } from "./export.js";
 import {
   DEFAULTS,
@@ -687,8 +688,55 @@ const drawSelection = () => {
     ctx.fillStyle = "#04111a";
     ctx.textBaseline = "middle";
     ctx.fillText(label, box.left - pad + 7 * k, box.top - pad - 13 * k);
+    // Corner handles: drag one to make the element bigger or smaller.
+    const size = 16 * k;
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = "#22d3ee";
+    ctx.lineWidth = 2 * k;
+    for (const corner of selectionCorners(box)) {
+      ctx.fillRect(corner.x - size / 2, corner.y - size / 2, size, size);
+      ctx.strokeRect(corner.x - size / 2, corner.y - size / 2, size, size);
+    }
   }
   ctx.restore();
+};
+
+const selectionCorners = (box) => {
+  const pad = 12 * (canvas.height / 1080);
+  const left = box.left - pad;
+  const right = box.left + box.width + pad;
+  const top = box.top - pad;
+  const bottom = box.top + box.height + pad;
+  return [
+    { x: left, y: top, cursor: "nwse-resize" },
+    { x: right, y: top, cursor: "nesw-resize" },
+    { x: left, y: bottom, cursor: "nesw-resize" },
+    { x: right, y: bottom, cursor: "nwse-resize" },
+  ];
+};
+
+/** The corner handle under the pointer, if the selected element shows any. */
+const handleAt = (point) => {
+  const box = state.boxes[state.selected];
+  if (!box || state.playing) return null;
+  // Generous: the preview is drawn at about half size, so a handle is small.
+  const reach = 26 * (canvas.height / 1080);
+  return (
+    selectionCorners(box).find(
+      (corner) =>
+        Math.abs(point.x - corner.x) <= reach &&
+        Math.abs(point.y - corner.y) <= reach,
+    ) ?? null
+  );
+};
+
+const SIZE_LIMITS = { min: 10, max: 200 };
+
+const resizeSelected = (size) => {
+  const s = settings[state.selected];
+  s.size = Math.round(
+    Math.min(SIZE_LIMITS.max, Math.max(SIZE_LIMITS.min, size)),
+  );
 };
 
 function draw() {
@@ -770,6 +818,24 @@ const hitTest = (point) => {
 };
 canvas.addEventListener("pointerdown", (event) => {
   const point = canvasPoint(event);
+  const handle = handleAt(point);
+  if (handle) {
+    // Resizing scales around the element's centre, which is also the point its
+    // position is stored as, so the element grows in place.
+    const box = state.boxes[state.selected];
+    const cx = box.left + box.width / 2;
+    const cy = box.top + box.height / 2;
+    drag = {
+      resize: true,
+      key: state.selected,
+      cx,
+      cy,
+      startDistance: Math.max(1, Math.hypot(point.x - cx, point.y - cy)),
+      startSize: settings[state.selected].size,
+    };
+    canvas.setPointerCapture(event.pointerId);
+    return;
+  }
   const key = hitTest(point);
   if (!key) return;
   select(key);
@@ -783,7 +849,14 @@ canvas.addEventListener("pointerdown", (event) => {
 canvas.addEventListener("pointermove", (event) => {
   const point = canvasPoint(event);
   if (!drag) {
-    canvas.style.cursor = hitTest(point) ? "move" : "";
+    canvas.style.cursor =
+      handleAt(point)?.cursor ?? (hitTest(point) ? "move" : "");
+    return;
+  }
+  if (drag.resize) {
+    const distance = Math.hypot(point.x - drag.cx, point.y - drag.cy);
+    resizeSelected((drag.startSize * distance) / drag.startDistance);
+    draw();
     return;
   }
   const SNAP = 1.2;
@@ -803,6 +876,8 @@ const endDrag = () => {
   state.guides = null;
   save();
   draw();
+  // The size slider and position readouts follow what the mouse did.
+  renderElementEdit();
 };
 canvas.addEventListener("pointerup", endDrag);
 canvas.addEventListener("pointercancel", endDrag);
@@ -865,7 +940,7 @@ const renderPresets = () => {
       save();
       refreshClip();
       renderControls();
-      draw();
+      setFont(settings.fontFamily);
     });
     root.append(button);
   }
@@ -1083,7 +1158,9 @@ const setFont = async (name) => {
   // Canvas text falls back silently while a font is still loading, so wait for
   // it before drawing, or the first frames come out in the wrong face.
   try {
-    await document.fonts.load(`${settings.fontWeight} 40px ${cssFamily(name)}`);
+    await document.fonts.load(
+      `${settings.fontStyle === "italic" ? "italic " : ""}${settings.fontWeight} 40px ${cssFamily(name)}`,
+    );
   } catch {
     // An unknown family is not an error, it just falls back.
   }
@@ -1091,15 +1168,49 @@ const setFont = async (name) => {
   renderPresets();
 };
 
+const BUNDLED = new Set(FONT_STYLES.map((style) => style.family));
+
 const renderFontControls = () => {
   const root = el("font-controls");
   root.innerHTML = "";
 
+  // The bundled styles, each written in its own face so the choice is visual.
+  const grid = document.createElement("div");
+  grid.className = "fonts";
+  for (const style of FONT_STYLES) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "font";
+    button.classList.toggle("is-on", settings.fontFamily === style.family);
+    const sample = document.createElement("span");
+    sample.className = "font__sample";
+    sample.textContent = "01:24.195";
+    sample.style.fontFamily = cssFamily(style.family);
+    sample.style.fontWeight = settings.fontWeight;
+    sample.style.fontStyle = settings.fontStyle;
+    const name = document.createElement("span");
+    name.className = "font__name";
+    name.textContent = style.label;
+    button.append(sample, name);
+    button.addEventListener("click", async () => {
+      await setFont(style.family);
+      renderFontControls();
+    });
+    grid.append(button);
+  }
+  root.append(grid);
+
   const select = document.createElement("select");
   const fill = (names) => {
     select.innerHTML = "";
-    select.append(new Option("Default", ""));
-    const all = [...new Set([...names, settings.fontFamily].filter(Boolean))];
+    select.append(new Option("Choose…", "__none"));
+    const all = [
+      ...new Set(
+        [...names, settings.fontFamily].filter(
+          (name) => name && !BUNDLED.has(name),
+        ),
+      ),
+    ];
     for (const name of all.sort((a, b) => a.localeCompare(b))) {
       select.append(
         new Option(
@@ -1112,7 +1223,9 @@ const renderFontControls = () => {
     }
     select.append(new Option("Find fonts on this computer…", "__scan"));
     select.append(new Option("Upload a font file…", "__upload"));
-    select.value = settings.fontFamily;
+    select.value = BUNDLED.has(settings.fontFamily)
+      ? "__none"
+      : settings.fontFamily;
   };
   fill(COMMON_FONTS);
 
@@ -1130,7 +1243,7 @@ const renderFontControls = () => {
       await face.load();
       document.fonts.add(face);
       await setFont(family);
-      fill(COMMON_FONTS);
+      renderFontControls();
     } catch {
       select.value = settings.fontFamily;
       alertFont(`Couldn't read ${chosen.name} as a font.`);
@@ -1139,10 +1252,10 @@ const renderFontControls = () => {
 
   select.addEventListener("change", async () => {
     if (select.value === "__upload") {
-      select.value = settings.fontFamily;
+      fill(COMMON_FONTS);
       file.click();
     } else if (select.value === "__scan") {
-      select.value = settings.fontFamily;
+      fill(COMMON_FONTS);
       if (typeof window.queryLocalFonts !== "function") {
         alertFont(
           "This browser can't list fonts. Use Chrome or Edge, or upload a font file.",
@@ -1156,11 +1269,12 @@ const renderFontControls = () => {
       } catch {
         alertFont("The browser didn't allow it.");
       }
-    } else {
+    } else if (select.value !== "__none") {
       await setFont(select.value);
+      renderFontControls();
     }
   });
-  field(root, "Font", select, { full: true });
+  field(root, "Your own font", select, { full: true });
   root.append(file);
 
   const note = document.createElement("p");
@@ -1179,10 +1293,26 @@ const renderFontControls = () => {
     () => settings.fontWeight,
     (value) => {
       settings.fontWeight = Number(value);
-      changed();
+      // Another weight or slant is another file to fetch before drawing.
+      setFont(settings.fontFamily);
+      renderFontControls();
     },
   );
   field(root, "Weight", weight);
+
+  const slant = document.createElement("div");
+  segmented(
+    slant,
+    { normal: "Upright", italic: "Italic" },
+    () => settings.fontStyle,
+    (value) => {
+      settings.fontStyle = value;
+      // Another weight or slant is another file to fetch before drawing.
+      setFont(settings.fontFamily);
+      renderFontControls();
+    },
+  );
+  field(root, "Style", slant);
 
   const edge = document.createElement("div");
   segmented(
@@ -1191,7 +1321,8 @@ const renderFontControls = () => {
     () => settings.shadow,
     (value) => {
       settings.shadow = value;
-      changed();
+      // Another weight or slant is another file to fetch before drawing.
+      setFont(settings.fontFamily);
       renderFontControls();
     },
   );
@@ -1551,6 +1682,13 @@ document.addEventListener("fullscreenchange", () => {
   if (!document.fullscreenElement && !el("capture").hidden) stopCapture();
 });
 
+// A face that finishes downloading after a frame was drawn would otherwise stay
+// in the fallback until the next change.
+document.fonts.addEventListener("loadingdone", () => {
+  draw();
+  renderPresets();
+});
+
 // --- keyboard ---------------------------------------------------------------
 
 document.addEventListener("keydown", (event) => {
@@ -1579,6 +1717,13 @@ document.addEventListener("keydown", (event) => {
     setPlaying(!state.playing);
   } else if (event.key === "ArrowRight") step(1);
   else if (event.key === "ArrowLeft") step(-1);
+  else if (event.key === "+" || event.key === "=" || event.key === "-") {
+    const s = settings[state.selected];
+    resizeSelected(s.size * (event.key === "-" ? 1 / 1.08 : 1.08));
+    save();
+    draw();
+    renderElementEdit();
+  }
 });
 
 // --- start ------------------------------------------------------------------

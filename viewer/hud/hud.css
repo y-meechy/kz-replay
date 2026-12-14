@@ -653,6 +653,46 @@ button:focus-visible {
   cursor: pointer;
 }
 
+.fonts {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.font {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--card);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.font:hover {
+  border-color: var(--edge-strong);
+}
+
+.font.is-on {
+  border-color: var(--accent);
+  background: rgba(34, 211, 238, 0.08);
+}
+
+.font__sample {
+  font-size: 19px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.font__name {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
 .splits {
   display: grid;
   gap: 8px;
