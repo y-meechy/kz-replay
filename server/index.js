@@ -396,6 +396,11 @@ const handle = async (request, response) => {
     return;
   }
 
+  // The HUD overlay studio is a page of its own, not a route of the app.
+  if (path === "/hud" || path === "/hud/") {
+    if (await sendFile(response, join(DIST_DIR, "hud.html"), headOnly)) return;
+  }
+
   const asset = safeJoin(DIST_DIR, path === "/" ? "index.html" : path);
   if (asset && (await sendFile(response, asset, headOnly))) return;
 
