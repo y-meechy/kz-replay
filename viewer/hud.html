@@ -7,168 +7,252 @@
     <link rel="stylesheet" href="./hud/hud.css" />
   </head>
   <body>
-    <!-- The overlay studio: load a replay, place the timer, speed and keys, and
-         export them on their own layer to put over HUD-less gameplay. Driven
-         by hud/main.js; the frame itself is drawn by hud/draw.js. -->
-    <header class="bar">
-      <a class="bar__home" href="/">CS2KZ replays</a>
-      <h1>HUD overlay</h1>
-      <div class="bar__actions">
-        <select id="background" aria-label="Background">
-          <option value="blue">Blue screen</option>
-          <option value="green">Green screen</option>
-          <option value="transparent">Transparent</option>
-          <option value="dark">Dark (preview only)</option>
-        </select>
-        <button id="record-view" class="btn btn--gold" type="button">
-          Record view
-        </button>
-      </div>
+    <!-- Three steps, in the order a creator takes them: load a run, make it look
+         right, export it. hud/main.js drives the page; hud/draw.js draws the
+         frame for both the preview and every export. -->
+    <header class="top">
+      <a class="top__brand" href="/">CS2KZ <span>HUD overlay</span></a>
+      <ol class="steps" aria-label="Steps">
+        <li data-step="load">1 Load a run</li>
+        <li data-step="style">2 Style it</li>
+        <li data-step="export">3 Export</li>
+      </ol>
+      <button id="open-export" class="btn btn--primary" type="button" hidden>
+        Export…
+      </button>
     </header>
 
-    <main class="studio">
-      <aside class="side">
-        <section class="card">
-          <h2>Replay</h2>
-          <form id="load-form" class="inline">
-            <input
-              id="record-id"
-              type="text"
-              placeholder="Record ID or link"
-              autocomplete="off"
-              spellcheck="false"
-            />
-            <button class="btn btn--primary" type="submit">Load</button>
-          </form>
-          <label class="file">
-            <input id="replay-file" type="file" accept=".replay" />
-            <span>…or open a .replay file</span>
-          </label>
-          <div id="run-info" class="info" hidden></div>
+    <!-- Step 1. -->
+    <main class="start" id="start">
+      <div class="start__card">
+        <h1>Put your run's HUD on its own layer</h1>
+        <p class="start__lead">
+          Load the replay of your run and get its timer, splits, speed and keys
+          as a video layer, ready to drop over HUD-less gameplay in your editor.
+        </p>
 
-          <h3>Compare against</h3>
+        <label class="drop" id="drop">
+          <input id="replay-file" type="file" accept=".replay" hidden />
+          <strong>Drop a .replay file here</strong>
+          <span>or click to choose one</span>
+        </label>
+
+        <div class="or"><span>or paste a record</span></div>
+
+        <form id="load-form" class="load">
+          <input
+            id="record-id"
+            type="text"
+            placeholder="Record link or ID"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button class="btn btn--primary" type="submit">Load run</button>
+        </form>
+        <p id="load-status" class="status" role="status"></p>
+
+        <button id="manual" class="link" type="button">
+          No replay? Type your split times in by hand
+        </button>
+      </div>
+    </main>
+
+    <!-- Steps 2 and 3. -->
+    <main class="editor" id="editor" hidden>
+      <aside class="panel">
+        <div class="run" id="run-card"></div>
+
+        <nav class="tabs" role="tablist">
+          <button type="button" role="tab" data-tab="look" aria-selected="true">
+            Look
+          </button>
+          <button
+            type="button"
+            role="tab"
+            data-tab="splits"
+            aria-selected="false"
+          >
+            Splits
+          </button>
+        </nav>
+
+        <section class="tab" data-panel="look">
+          <h2>Start from a preset</h2>
+          <div class="presets" id="presets"></div>
+
+          <h2>On screen</h2>
+          <p class="hint">Pick one to change it, or click it in the preview.</p>
+          <div class="elements" id="elements"></div>
+          <div class="element-edit" id="element-edit"></div>
+
+          <h2>Text</h2>
+          <div id="font-controls"></div>
+        </section>
+
+        <section class="tab" data-panel="splits" hidden>
+          <h2>Compare against</h2>
           <p class="hint">
-            Another run on the same course, e.g. the WR or your PB. Its split
-            times give the deltas.
+            Load another run on the same course, like the world record or your
+            old PB, to colour each split ahead or behind.
           </p>
-          <form id="compare-form" class="inline">
+          <form id="compare-form" class="load load--small">
             <input
               id="compare-id"
               type="text"
-              placeholder="Record ID or link"
+              placeholder="Record link or ID"
               autocomplete="off"
               spellcheck="false"
             />
             <button class="btn" type="submit">Load</button>
           </form>
-          <label class="file">
-            <input id="compare-file" type="file" accept=".replay" />
-            <span>…or open a .replay file</span>
+          <label class="btn btn--ghost btn--block">
+            <input id="compare-file" type="file" accept=".replay" hidden />
+            Choose a .replay file
           </label>
-          <div id="compare-info" class="info" hidden></div>
-          <div id="load-status" class="status" role="status"></div>
-        </section>
+          <div id="compare-card" class="run run--small" hidden></div>
+          <p id="compare-status" class="status" role="status"></p>
 
-        <section class="card">
           <h2>
-            Splits
+            Split times
             <button id="add-split" class="btn btn--small" type="button">
               + Add
             </button>
           </h2>
-          <p class="hint" id="splits-hint">
-            Filled in from the replay's split, checkpoint and stage zones. Edit
-            any value, or type them all in by hand without a replay.
-          </p>
-          <div class="splits-head">
-            <span>#</span><span>Time</span><span>Delta</span><span>Colour</span
-            ><span>Px</span><span></span>
-          </div>
-          <div id="splits" class="splits"></div>
-        </section>
-
-        <section class="card" id="element-controls"></section>
-
-        <section class="card">
-          <h2>Font</h2>
-          <div class="inline">
-            <select id="font-list" aria-label="Installed fonts"></select>
-            <button id="font-scan" class="btn btn--small" type="button">
-              Find installed
-            </button>
-          </div>
-          <div class="inline">
-            <input
-              id="font-family"
-              type="text"
-              placeholder="Font family"
-              autocomplete="off"
-            />
-            <label class="btn btn--small">
-              Open font file
-              <input
-                id="font-file"
-                type="file"
-                accept=".ttf,.otf,.woff,.woff2"
-                hidden
-              />
-            </label>
-          </div>
-          <div id="font-fields"></div>
-        </section>
-
-        <section class="card">
-          <h2>Export</h2>
-          <div id="export-fields"></div>
-          <p class="hint" id="sync-hint"></p>
-          <div class="export-buttons">
-            <button id="export-video" class="btn btn--primary" type="button">
-              Video (keyed MP4)
-            </button>
-            <button id="export-alpha" class="btn" type="button">
-              Video with alpha (WebM)
-            </button>
-            <button id="export-png" class="btn" type="button">
-              PNG sequence
-            </button>
-          </div>
-          <p class="hint">
-            The PNG sequence is transparent and imports into Premiere, After
-            Effects and Resolve. WebM alpha works in Resolve, OBS and Kdenlive
-            but not Premiere.
-          </p>
-          <div class="progress" id="export-progress" hidden>
-            <div class="progress__bar"><div id="export-bar"></div></div>
-            <button id="export-cancel" class="btn btn--small" type="button">
-              Cancel
-            </button>
-          </div>
-          <div id="export-status" class="status" role="status"></div>
+          <p class="hint" id="splits-hint"></p>
+          <div class="splits" id="splits"></div>
         </section>
       </aside>
 
-      <section class="stage-wrap">
+      <section class="preview">
+        <div class="preview__bar">
+          <div
+            class="segmented"
+            id="background"
+            role="radiogroup"
+            aria-label="Background"
+          ></div>
+          <span class="hint" id="bg-hint"></span>
+        </div>
         <div class="stage" id="stage">
           <canvas id="canvas"></canvas>
         </div>
         <div class="transport">
-          <button id="play" class="btn" type="button">Play</button>
-          <input
-            id="scrub"
-            type="range"
-            min="0"
-            max="1"
-            step="0.001"
-            value="0"
-          />
+          <button id="play" class="play" type="button" aria-label="Play">
+            ▶
+          </button>
+          <div class="timeline">
+            <input
+              id="scrub"
+              type="range"
+              min="0"
+              max="1"
+              step="0.001"
+              value="0"
+              aria-label="Position"
+            />
+            <div class="timeline__marks" id="marks"></div>
+          </div>
           <span id="clock" class="clock">0:00.000</span>
         </div>
-        <p class="hint stage-hint">
-          Drag the timer, speed or keys to move them. Space plays and pauses, ←
-          → step one tick, Esc leaves record view.
+        <p class="hint keys-hint">
+          Space play/pause · ← → one tick · drag things in the preview to move
+          them
         </p>
       </section>
     </main>
+
+    <!-- Step 3, asked as questions rather than codecs. -->
+    <dialog class="export" id="export">
+      <div class="export__body">
+        <header class="export__head">
+          <h2>Export the overlay</h2>
+          <button
+            class="icon"
+            id="close-export"
+            type="button"
+            aria-label="Close"
+          >
+            ×
+          </button>
+        </header>
+
+        <div id="export-setup">
+          <h3>Which editor will you use?</h3>
+          <div class="choices" id="targets"></div>
+
+          <h3>Match your gameplay recording</h3>
+          <div class="pair">
+            <div class="field">
+              <span>Resolution</span>
+              <div class="segmented" id="resolution"></div>
+            </div>
+            <div class="field">
+              <span>Frame rate</span>
+              <div class="segmented" id="fps"></div>
+            </div>
+          </div>
+          <div class="pair">
+            <label class="field">
+              <span>Start before the timer</span>
+              <span class="number"
+                ><input
+                  id="pre-roll"
+                  type="number"
+                  min="0"
+                  max="5"
+                  step="0.1"
+                />
+                seconds</span
+              >
+            </label>
+            <label class="field">
+              <span>Keep after the finish</span>
+              <span class="number"
+                ><input
+                  id="post-roll"
+                  type="number"
+                  min="0"
+                  max="5"
+                  step="0.1"
+                />
+                seconds</span
+              >
+            </label>
+          </div>
+          <p class="summary" id="export-summary"></p>
+          <button
+            id="start-export"
+            class="btn btn--primary btn--big"
+            type="button"
+          >
+            Export
+          </button>
+        </div>
+
+        <div id="export-running" hidden>
+          <p class="phase" id="export-phase">Rendering…</p>
+          <div class="progress"><div id="export-bar"></div></div>
+          <p class="hint" id="export-eta"></p>
+          <button id="cancel-export" class="btn" type="button">Cancel</button>
+        </div>
+
+        <div id="export-done" hidden>
+          <p class="done" id="export-result"></p>
+          <div class="howto" id="export-howto"></div>
+          <button id="finish-export" class="btn btn--primary" type="button">
+            Done
+          </button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Live capture: the frame alone, full screen, for OBS. -->
+    <div class="capture" id="capture" hidden>
+      <canvas id="capture-canvas"></canvas>
+      <p class="capture__hint" id="capture-hint">
+        Space starts and pauses · R restarts · Esc leaves
+      </p>
+    </div>
 
     <script type="module" src="./hud/main.js"></script>
   </body>
