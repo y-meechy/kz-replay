@@ -8,9 +8,24 @@ import { viewsPlugin } from "./viewsPlugin.js";
 // read one level above its own root.
 const here = import.meta.dirname;
 
+// /hud is its own page (viewer/hud.html), not a route of the single-page app.
+// The production server maps the bare path onto the file; this does the same
+// for the dev server, which would otherwise hand /hud to index.html.
+const hudPagePlugin = () => ({
+  name: "hud-page",
+  configureServer(server) {
+    server.middlewares.use((request, _response, next) => {
+      if (/^\/hud\/?(\?|$)/.test(request.url ?? "")) {
+        request.url = request.url.replace(/^\/hud\/?/, "/hud.html");
+      }
+      next();
+    });
+  },
+});
+
 export default defineConfig({
   root: here,
-  plugins: [convertMapPlugin(), viewsPlugin()],
+  plugins: [convertMapPlugin(), viewsPlugin(), hudPagePlugin()],
   server: {
     port: 5180,
     fs: { allow: [resolve(here, "..")] },
@@ -31,5 +46,11 @@ export default defineConfig({
     emptyOutDir: true,
     // main.js boots with a top level await, which the default target rejects.
     target: "es2022",
+    rollupOptions: {
+      input: {
+        main: resolve(here, "index.html"),
+        hud: resolve(here, "hud.html"),
+      },
+    },
   },
 });

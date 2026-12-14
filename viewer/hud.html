@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HUD overlay · CS2KZ replay</title>
+    <link rel="stylesheet" href="./hud/hud.css" />
+  </head>
+  <body>
+    <!-- The overlay studio: load a replay, place the timer, speed and keys, and
+         export them on their own layer to put over HUD-less gameplay. Driven
+         by hud/main.js; the frame itself is drawn by hud/draw.js. -->
+    <header class="bar">
+      <a class="bar__home" href="/">CS2KZ replays</a>
+      <h1>HUD overlay</h1>
+      <div class="bar__actions">
+        <select id="background" aria-label="Background">
+          <option value="blue">Blue screen</option>
+          <option value="green">Green screen</option>
+          <option value="transparent">Transparent</option>
+          <option value="dark">Dark (preview only)</option>
+        </select>
+        <button id="record-view" class="btn btn--gold" type="button">
+          Record view
+        </button>
+      </div>
+    </header>
+
+    <main class="studio">
+      <aside class="side">
+        <section class="card">
+          <h2>Replay</h2>
+          <form id="load-form" class="inline">
+            <input
+              id="record-id"
+              type="text"
+              placeholder="Record ID or link"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button class="btn btn--primary" type="submit">Load</button>
+          </form>
+          <label class="file">
+            <input id="replay-file" type="file" accept=".replay" />
+            <span>…or open a .replay file</span>
+          </label>
+          <div id="run-info" class="info" hidden></div>
+
+          <h3>Compare against</h3>
+          <p class="hint">
+            Another run on the same course, e.g. the WR or your PB. Its split
+            times give the deltas.
+          </p>
+          <form id="compare-form" class="inline">
+            <input
+              id="compare-id"
+              type="text"
+              placeholder="Record ID or link"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button class="btn" type="submit">Load</button>
+          </form>
+          <label class="file">
+            <input id="compare-file" type="file" accept=".replay" />
+            <span>…or open a .replay file</span>
+          </label>
+          <div id="compare-info" class="info" hidden></div>
+          <div id="load-status" class="status" role="status"></div>
+        </section>
+
+        <section class="card">
+          <h2>
+            Splits
+            <button id="add-split" class="btn btn--small" type="button">
+              + Add
+            </button>
+          </h2>
+          <p class="hint" id="splits-hint">
+            Filled in from the replay's split, checkpoint and stage zones. Edit
+            any value, or type them all in by hand without a replay.
+          </p>
+          <div class="splits-head">
+            <span>#</span><span>Time</span><span>Delta</span><span>Colour</span
+            ><span>Px</span><span></span>
+          </div>
+          <div id="splits" class="splits"></div>
+        </section>
+
+        <section class="card" id="element-controls"></section>
+
+        <section class="card">
+          <h2>Font</h2>
+          <div class="inline">
+            <select id="font-list" aria-label="Installed fonts"></select>
+            <button id="font-scan" class="btn btn--small" type="button">
+              Find installed
+            </button>
+          </div>
+          <div class="inline">
+            <input
+              id="font-family"
+              type="text"
+              placeholder="Font family"
+              autocomplete="off"
+            />
+            <label class="btn btn--small">
+              Open font file
+              <input
+                id="font-file"
+                type="file"
+                accept=".ttf,.otf,.woff,.woff2"
+                hidden
+              />
+            </label>
+          </div>
+          <div id="font-fields"></div>
+        </section>
+
+        <section class="card">
+          <h2>Export</h2>
+          <div id="export-fields"></div>
+          <p class="hint" id="sync-hint"></p>
+          <div class="export-buttons">
+            <button id="export-video" class="btn btn--primary" type="button">
+              Video (keyed MP4)
+            </button>
+            <button id="export-alpha" class="btn" type="button">
+              Video with alpha (WebM)
+            </button>
+            <button id="export-png" class="btn" type="button">
+              PNG sequence
+            </button>
+          </div>
+          <p class="hint">
+            The PNG sequence is transparent and imports into Premiere, After
+            Effects and Resolve. WebM alpha works in Resolve, OBS and Kdenlive
+            but not Premiere.
+          </p>
+          <div class="progress" id="export-progress" hidden>
+            <div class="progress__bar"><div id="export-bar"></div></div>
+            <button id="export-cancel" class="btn btn--small" type="button">
+              Cancel
+            </button>
+          </div>
+          <div id="export-status" class="status" role="status"></div>
+        </section>
+      </aside>
+
+      <section class="stage-wrap">
+        <div class="stage" id="stage">
+          <canvas id="canvas"></canvas>
+        </div>
+        <div class="transport">
+          <button id="play" class="btn" type="button">Play</button>
+          <input
+            id="scrub"
+            type="range"
+            min="0"
+            max="1"
+            step="0.001"
+            value="0"
+          />
+          <span id="clock" class="clock">0:00.000</span>
+        </div>
+        <p class="hint stage-hint">
+          Drag the timer, speed or keys to move them. Space plays and pauses, ←
+          → step one tick, Esc leaves record view.
+        </p>
+      </section>
+    </main>
+
+    <script type="module" src="./hud/main.js"></script>
+  </body>
+</html>

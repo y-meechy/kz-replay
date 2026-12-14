@@ -6,7 +6,9 @@ player-model conversion fetches selected Workshop and Counter-Strike 2 assets.
 
 **Live at [demo.kzcomp.com](https://demo.kzcomp.com)** — the map list, a
 scrollable [world record feed](https://demo.kzcomp.com/wr), and a player that
-opens any retained replay by id and can race two runs against each other.
+opens any retained replay by id and can race two runs against each other. The
+[HUD overlay page](https://demo.kzcomp.com/hud) renders a run's timer, splits,
+speed and keys on a blue, green or transparent layer for video editing.
 
 ![watching a run through the runner's eyes](docs/first-person.png)
 
@@ -79,6 +81,7 @@ _kz_grotto by ReDMooN — [Steam Workshop](https://steamcommunity.com/sharedfile
 - [docs/maps.md](docs/maps.md) — the map pipeline: geometry, textures, baked lighting, the real sky
 - [docs/comparison.md](docs/comparison.md) — how two runs are compared, in the viewer and on the CLI
 - [docs/viewer.md](docs/viewer.md) — browsing, the world record feed, view counts
+- [docs/hud.md](docs/hud.md) — the HUD overlay page: timer, splits, speed and keys for video editors
 - [docs/self-hosting.md](docs/self-hosting.md) — build and run a public instance
 - [docs/third-party-notices.md](docs/third-party-notices.md) — upstream code, game assets, maps and trademarks
 

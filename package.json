@@ -34,6 +34,7 @@
     "@gltf-transform/extensions": "^4.4.2",
     "@gltf-transform/functions": "^4.4.2",
     "fzstd": "^0.1.1",
+    "mediabunny": "^1.66.7",
     "sharp": "^0.35.3",
     "three": "^0.170.0"
   },
