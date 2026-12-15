@@ -261,6 +261,10 @@ test("world fragments retain the atlas after any detail UV, without painting pro
   add("unnamed_1.hammer_mesh_0", true);
   add("n0_lr0_agg_merge_tile_0_fragment1", true, 1);
   add("n0_lr0_agg_merge_detail_0_fragment1", true, 2);
+  add("node000_world_lr0_agg7_4_hr_dust_ground_dirt_rough_01_fragment1", false);
+  add("node000_lr0_c0_s_cb_nomerge0.meshset_0", true);
+  add("n0_lr0_c0_s_cb_nomerge0_8.meshset_0", false);
+  add("n0_lr0_agg_prop_tree_0_fragment1", false);
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
   const input = join(dir, "in.glb"),
     output = join(dir, "out.glb");
@@ -274,18 +278,18 @@ test("world fragments retain the atlas after any detail UV, without painting pro
     lightmap: { irradiance: { width: 64, height: 64 } },
     lightmapUvScale: [2, 2],
   });
-  assert.equal(report.lightmap.lit, 5);
+  assert.equal(report.lightmap.lit, 8);
   const surfaces = (await io.read(output))
     .getRoot()
     .listMeshes()
     .map((m) => m.listPrimitives()[0]);
   assert.deepEqual(
     surfaces.map((p) => p.getExtras().kzLightmapUv),
-    [1, 1, 1, 1, null, null, 1],
+    [1, 1, 1, 1, null, null, 1, 1, 1, 1, null],
   );
   assert.deepEqual(
     surfaces.map((p) => p.getAttribute("TEXCOORD_1")?.getArray()[2]),
-    [0.5, 0.25, 0.25, 0.5, undefined, 0.125, 0.25],
+    [0.5, 0.25, 0.25, 0.5, undefined, 0.125, 0.25, 0.25, 0.5, 0.25, undefined],
   );
   assert.equal(surfaces[6].getAttribute("TEXCOORD_2").getArray()[2], 0.25);
 });

@@ -368,14 +368,13 @@ export const trimMap = async ({
     }
     const effect = Boolean(materialNames) && isEffectMaterial(describedBy);
 
-    // VRF splits static world aggregates into fragments. Their names no longer
-    // match the .dmx table, but they still carry world atlas coordinates.
-    // Keep the name check for standalone props, which can use UV1 for detail.
-    const worldAggregate = /^n\d+_lr\d+_agg_(?:(?:no)?merge|model)_/i.test(
-      mesh.getName(),
-    );
+    // Static world cells and aggregate fragments can lose their DMX name
+    // when split. Older Hammer builds spell the node prefix out and number
+    // their aggregates. Standalone props can use the same UV slot for detail.
     const worldSurface =
-      worldAggregate || /^n\d+_lr\d+_c\d+_/i.test(mesh.getName());
+      /^n(?:ode)?\d+_lr\d+_c\d+_/i.test(mesh.getName()) ||
+      /^n\d+_lr\d+_agg_(?:(?:no)?merge|model)_/i.test(mesh.getName()) ||
+      /^node\d+_world_lr\d+_agg\d+_/i.test(mesh.getName());
     for (const primitive of mesh.listPrimitives()) {
       const used = withTextures && materialUvs.get(primitive.getMaterial());
       const materialUsesUv1 = used && used.has(LIGHTMAP_UV);
@@ -383,7 +382,7 @@ export const trimMap = async ({
         lightmap &&
         !materialUsesUv1 &&
         primitive.getAttribute(LIGHTMAP_UV) &&
-        (!materialNames || named || worldAggregate),
+        (!materialNames || named || worldSurface),
       );
       primitive.setExtras({
         ...primitive.getExtras(),
