@@ -342,6 +342,9 @@ export const trimMap = async ({
     trianglesRemoved += meshTriangles;
   };
 
+  // Hundreds of fragments can share a multi-million vertex buffer. Scaling
+  // a fresh copy for each fragment costs over 20 GB on kz_warrior alone.
+  const scaledAtlasUvs = new Map();
   for (const mesh of root.listMeshes()) {
     meshesBefore += 1;
     if (!preserveMorphTargets) mesh.setWeights([]);
@@ -402,11 +405,15 @@ export const trimMap = async ({
         primitive.setAttribute("TEXCOORD_2", detail);
       }
       if (lit && lightmapUvScale.some((value) => value !== 1)) {
-        const atlasUv = primitive.getAttribute(LIGHTMAP_UV).clone();
-        const values = atlasUv.getArray().slice();
-        for (let i = 0; i < values.length; i++)
-          values[i] *= lightmapUvScale[i % 2];
-        atlasUv.setArray(values);
+        const source = primitive.getAttribute(LIGHTMAP_UV);
+        let atlasUv = scaledAtlasUvs.get(source);
+        if (!atlasUv) {
+          const values = source.getArray().slice();
+          for (let i = 0; i < values.length; i++)
+            values[i] *= lightmapUvScale[i % 2];
+          atlasUv = source.clone().setArray(values);
+          scaledAtlasUvs.set(source, atlasUv);
+        }
         primitive.setAttribute(LIGHTMAP_UV, atlasUv);
       }
 

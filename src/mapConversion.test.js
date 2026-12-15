@@ -238,13 +238,14 @@ test("world fragments retain the atlas after any detail UV, without painting pro
         "base64",
       ),
     );
+  const sharedAtlas = uv(0.25);
   const add = (name, second, textureUv) => {
     const p = doc
       .createPrimitive()
       .setAttribute("POSITION", position)
       .setAttribute("TEXCOORD_0", uv(1 + scene.listChildren().length))
       .setAttribute("TEXCOORD_1", uv(0.125));
-    if (second) p.setAttribute("TEXCOORD_2", uv(0.25));
+    if (second) p.setAttribute("TEXCOORD_2", sharedAtlas);
     if (textureUv) {
       const mat = doc.createMaterial().setBaseColorTexture(texture);
       mat.getBaseColorTextureInfo().setTexCoord(textureUv);
@@ -290,6 +291,10 @@ test("world fragments retain the atlas after any detail UV, without painting pro
   assert.deepEqual(
     surfaces.map((p) => p.getAttribute("TEXCOORD_1")?.getArray()[2]),
     [0.5, 0.25, 0.25, 0.5, undefined, 0.125, 0.25, 0.25, 0.5, 0.25, undefined],
+  );
+  assert.equal(
+    surfaces[0].getAttribute("TEXCOORD_1"),
+    surfaces[3].getAttribute("TEXCOORD_1"),
   );
   assert.equal(surfaces[6].getAttribute("TEXCOORD_2").getArray()[2], 0.25);
 });
