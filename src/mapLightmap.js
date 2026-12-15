@@ -2,7 +2,7 @@
 // map. They stay separate: irradiance is indirect light, while the four shadow
 // channels are amounts selected by each stationary light's one-hot mask.
 
-import { readFile, rm } from "node:fs/promises";
+import { mkdir, readFile, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -193,6 +193,7 @@ export const buildLightmap = async ({
 }) => {
   const dumpDir = join(workDir, "lightmaps", mapName);
   await rm(dumpDir, { recursive: true, force: true });
+  await mkdir(dumpDir, { recursive: true });
 
   try {
     const irradiancePath =
@@ -216,14 +217,18 @@ export const buildLightmap = async ({
     }
 
     const source = await readIrradiance(irradiancePath);
-    const irradiance = await encodeIrradiance(source, size);
+    // The web size is a cap. Upscaling a smaller atlas adds no detail and
+    // forces the browser off its native compressed mip.
+    const target =
+      size && size < Math.max(source.width, source.height) ? size : null;
+    const irradiance = await encodeIrradiance(source, target);
     const irradianceCompressed = await preserveCompressedIrradiance({
       cli,
       mapVpk,
       mapName,
       outDir: dumpDir,
       source,
-      size,
+      size: target,
       log,
     });
     const shadowPath = await dumpTexture({

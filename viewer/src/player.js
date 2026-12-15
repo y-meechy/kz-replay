@@ -12,6 +12,8 @@ import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import { TRACK_FLAG } from "../../src/track.js";
+import { configureWater } from "./mapWater.js";
+import { installMapShadows } from "./mapShadows.js";
 import { attachBakedLight, createMapMaterials } from "./mapMaterials.js";
 import { resolveMapAssets, legacySidecarUrl } from "./mapAssets.js";
 import { loadHdrSky } from "./mapSky.js";
@@ -671,6 +673,7 @@ export const createPlayer = ({
   // would take the scene lights to 0.16 of full and quietly darken the whole level —
   // and loadMap() is reachable twice on one player, when a map is converted from the
   // page and then loaded into the player that had already reported it missing.
+  let removeMapShadows;
   let sceneLightsDimmed = false;
   const dimSceneLightsForBakedMap = () => {
     if (sceneLightsDimmed) return;
@@ -695,6 +698,11 @@ export const createPlayer = ({
     side: THREE.FrontSide,
   });
 
+  const waterUniforms = {
+    kzSky: { value: scene.background },
+    kzSkyYaw: { value: 0 },
+    kzTime: { value: 0 },
+  };
   const mapMaterials = createMapMaterials(BAKED_LIGHT_GAIN);
   const mapLoadTimings = {};
   let loadedAssets = null;
@@ -978,6 +986,15 @@ export const createPlayer = ({
                 dimSceneLightsForBakedMap();
               }
 
+              for (const material of ownedMaterials) {
+                if (
+                  configureWater(material, waterUniforms) &&
+                  assets.revision?.converter?.pipelineVersion < 4
+                ) {
+                  // Old bundles can address detail UVs as if they were the water's atlas.
+                  lightMapCandidates.delete(material);
+                }
+              }
               const abandon = () => {
                 mapMaterials.release(ownedMaterials);
                 disposeMapScene(gltf.scene);
@@ -1049,6 +1066,19 @@ export const createPlayer = ({
                     console.warn(`Map sky unavailable: ${error.message}`);
                   }
                   if (!isCurrent()) throw cancelledMapLoadError();
+                  waterUniforms.kzSky.value = scene.background;
+                  waterUniforms.kzSkyYaw.value =
+                    scene.backgroundRotation.y / (2 * Math.PI);
+                  removeMapShadows?.();
+                  removeMapShadows = installMapShadows({
+                    renderer,
+                    scene,
+                    root: gltf.scene,
+                    bounds,
+                    revision: assets.revision,
+                    sun,
+                    headlight,
+                  });
                   mapGroup.visible = true;
                   grid.visible = false;
                   // With walls to hide behind, near geometry should not fade out.
@@ -1565,6 +1595,7 @@ export const createPlayer = ({
     rivalMarker.visible =
       replayOverlaysVisible && Boolean(rival) && !rivalCharacter;
 
+    waterUniforms.kzTime.value = playbackTime;
     updateCamera(playbackTime, delta);
     resize();
     renderer.render(scene, camera);
@@ -1869,6 +1900,7 @@ export const createPlayer = ({
       // scene sweep below does not dispose its geometry and materials twice.
       disposeMapScene(mapGroup);
       mapGroup.clear();
+      removeMapShadows?.();
       mapMaterial.dispose();
       renderer.dispose();
       scene.background?.dispose?.();

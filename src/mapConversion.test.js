@@ -215,3 +215,77 @@ test("the web attribute policy drops what the browser never reads and keeps refe
   ]);
   assert.equal(p.getExtras().kzLightmapUv, 1);
 });
+
+test("world fragments retain the atlas after any detail UV, without painting props or overwriting texture UVs", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "kz-world-uv-"));
+  const doc = new Document();
+  const buffer = doc.createBuffer();
+  const scene = doc.createScene();
+  const vector = (type, values) =>
+    doc
+      .createAccessor()
+      .setType(type)
+      .setArray(new Float32Array(values))
+      .setBuffer(buffer);
+  const position = vector("VEC3", [0, 0, 0, 1, 0, 0, 0, 1, 0]);
+  const uv = (v) => vector("VEC2", [0, 0, v, 0, 0, v]);
+  const texture = doc
+    .createTexture()
+    .setMimeType("image/png")
+    .setImage(
+      Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        "base64",
+      ),
+    );
+  const add = (name, second, textureUv) => {
+    const p = doc
+      .createPrimitive()
+      .setAttribute("POSITION", position)
+      .setAttribute("TEXCOORD_0", uv(1 + scene.listChildren().length))
+      .setAttribute("TEXCOORD_1", uv(0.125));
+    if (second) p.setAttribute("TEXCOORD_2", uv(0.25));
+    if (textureUv) {
+      const mat = doc.createMaterial().setBaseColorTexture(texture);
+      mat.getBaseColorTextureInfo().setTexCoord(textureUv);
+      p.setMaterial(mat);
+    }
+    scene.addChild(
+      doc.createNode().setMesh(doc.createMesh(name).addPrimitive(p)),
+    );
+  };
+  add("n0_lr0_agg_merge_rock_0_fragment1", true);
+  add("n1_lr2_agg_nomerge_trim_0_fragment1", false);
+  add("n0_lr0_agg_model_tree_0_fragment1", false);
+  add("n0_lr0_c2_s_cb_mesh.meshset_0", true);
+  add("unnamed_1.hammer_mesh_0", true);
+  add("n0_lr0_agg_merge_tile_0_fragment1", true, 1);
+  add("n0_lr0_agg_merge_detail_0_fragment1", true, 2);
+  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
+  const input = join(dir, "in.glb"),
+    output = join(dir, "out.glb");
+  await io.write(input, doc);
+  const report = await trimMap({
+    input,
+    output,
+    withTextures: true,
+    attributePolicy: "web",
+    materialNames: new Map([["n0_lr0_c2_s_cb_mesh_meshset_0", "stone.vmat"]]),
+    lightmap: { irradiance: { width: 64, height: 64 } },
+    lightmapUvScale: [2, 2],
+  });
+  assert.equal(report.lightmap.lit, 5);
+  const surfaces = (await io.read(output))
+    .getRoot()
+    .listMeshes()
+    .map((m) => m.listPrimitives()[0]);
+  assert.deepEqual(
+    surfaces.map((p) => p.getExtras().kzLightmapUv),
+    [1, 1, 1, 1, null, null, 1],
+  );
+  assert.deepEqual(
+    surfaces.map((p) => p.getAttribute("TEXCOORD_1")?.getArray()[2]),
+    [0.5, 0.25, 0.25, 0.5, undefined, 0.125, 0.25],
+  );
+  assert.equal(surfaces[6].getAttribute("TEXCOORD_2").getArray()[2], 0.25);
+});

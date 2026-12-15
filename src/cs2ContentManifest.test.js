@@ -198,6 +198,18 @@ test("whole-part fallback validates requested bytes in an existing sparse cache"
       missing: [],
       bytes: 0,
     });
+    // With sparse downloads enabled, verified ranges still work offline.
+    const access = join(path, "depot-access.json");
+    await writeFile(
+      access,
+      JSON.stringify({ key: "00".repeat(32), hosts: [] }),
+    );
+    assert.deepEqual(await ensureCs2Assets(options), {
+      fetched: [],
+      missing: [],
+      bytes: 0,
+    });
+    await rm(access);
     await writeFile(partPath, "bad!tail");
     await assert.rejects(ensureCs2Assets(options), coherenceError);
     await assert.rejects(

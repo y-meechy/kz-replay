@@ -307,6 +307,16 @@ export const ensureCs2Assets = async ({
       }
       const ranges = rangesByPart.get(part);
       const chunks = chunksForRanges(name, entry, ranges);
+      // A reconversion normally needs the very same sparse ranges. Only a
+      // verified cache hit can skip the download. Holes still need filling.
+      if (existsSync(join(cs2Dir, name))) {
+        try {
+          await verifyDepotFile(join(cs2Dir, name), name, entry, ranges);
+          continue;
+        } catch (error) {
+          if (!(error instanceof ContentManifestError)) throw error;
+        }
+      }
       let downloaded = 0;
       for (const batch of chunkOccurrenceBatches(chunks)) {
         const result = await fetchRangesInto({

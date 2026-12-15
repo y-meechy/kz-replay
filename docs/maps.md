@@ -100,10 +100,28 @@ For supported v8.2–v8.4 maps, the sun's assigned channel gives visibility as
 Source baked diffuse and Three's Lambert irradiance use different units; the shader
 bridges those units with PI.
 
-Versioned lightmapped surfaces exclude invented scene lights. Unmapped props still
-lack Source lighting probes and use fallback lighting: this remains a visual error.
-Directional irradiance, probes, local lights, fog, water/blends, 3D skyboxes and
-character lighting remain under review.
+Pipeline version 4 keeps the atlas coordinates on merged world fragments even
+when their exported names have no matching material table entry. For world
+meshes with detail coordinates in UV1 and a lightmap in UV2, conversion moves
+the atlas to UV1 before applying the map scale and trimming unused attributes.
+An explicit texture binding takes priority. Check the coverage counts in
+`audit.trim.lightmap` after rebuilding with `node bin/kzreplay.js map <name>`.
+The Grotto web build went from 135 to 941 lightmapped surfaces out of 946.
+
+Versioned lightmapped surfaces exclude scene lights. In sunlit maps a small
+hemisphere fill preserves detail at fixed exposure. On older bundles where
+most surfaces lack atlas coordinates, the viewer renders one static shadow map
+around the replay route using the authored sun direction and colour. It costs
+an additional depth pass at load time and a filtered shadow lookup on receivers.
+Outside the route bounds this approximation can miss shadows. Rebuild the map
+to get the authored shadows and indirect lighting.
+
+Foliage uses vertex alpha for ambient occlusion when the material requests it.
+The other channels carry animation data. Supported water surfaces combine
+the material's fog and decay colours with a sky reflection and ripples driven
+by replay time. This approximates water depth and omits local reflections.
+Directional irradiance, light probes, local lights, fog, terrain blends, 3D
+skyboxes and character lighting remain under review.
 
 Sky extraction searches Workshop content before the base-game cache, retaining EXR
 radiance and authored material tint/exposure bias. Display tone mapping occurs after
@@ -114,9 +132,12 @@ synthetic shader tests cannot establish them.
 
 New corrections require reconversion. Legacy assets remain supported but cannot
 recover channels already discarded from their textures. The stable manifest uses
-`no-cache`; revision assets use immutable caching. Preserve representative old/new
-bundles until visual and performance results are convincing, then expand conversion
-deliberately. Do not replace production assets with an unmeasured batch.
+`no-cache`; revision assets use immutable caching. The nightly refresh compares each active revision with
+`MAP_PIPELINE_VERSION`. It processes new and republished maps first, then upgrades
+older bundles and legacy GLBs within the remaining time budget. A failed
+upgrade leaves the previous revision playable and records `upgradeError` in
+`geometry.json`. A new pipeline version, exporter release or Workshop checksum
+resets the retry limit.
 
 ## When a new map will not convert
 

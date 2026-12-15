@@ -21,12 +21,9 @@ import { repairSourceMaterialAlpha } from "./sourceMaterialRepair.js";
 /** Attribute sets used only by the explicit legacy reduction profile. */
 const KEEP_ATTRIBUTES = new Set(["POSITION"]);
 
-/**
- * The set the exporter puts the lightmap atlas UV in: the address of this vertex
- * inside the map's baked lighting (see mapLightmap.js). Renamed to TEXCOORD_0 below,
- * because glTF requires texture coordinate sets to be numbered from zero with no
- * gaps and it is the only set left by then.
- */
+// The viewer reads the external atlas from UV1. VRF appends the atlas after
+// the material UV sets, so on world surfaces with a second detail UV it is
+// actually UV2. Normalise that layout before the web profile drops UV2.
 const LIGHTMAP_UV = "TEXCOORD_1";
 
 /**
@@ -238,13 +235,18 @@ export const trimMap = async ({
     withTextures && attributePolicy !== "legacy"
       ? await repairSourceMaterialAlpha(document, readSourceTexture)
       : null;
-  if (attributePolicy === "web") {
+  const materialUvs = new Map();
+  if (attributePolicy === "web" || lightmap) {
     // A material may address any UV set through its texture infos; keep those.
     for (const material of root.listMaterials()) {
+      const used = new Set();
+      materialUvs.set(material, used);
       for (const edge of document.getGraph().listChildEdges(material)) {
         const info = edge.getChild();
-        if (info?.propertyType === "TextureInfo")
-          keepAttributes.add(`TEXCOORD_${info.getTexCoord()}`);
+        if (info?.propertyType !== "TextureInfo") continue;
+        const semantic = `TEXCOORD_${info.getTexCoord()}`;
+        used.add(semantic);
+        if (attributePolicy === "web") keepAttributes.add(semantic);
       }
     }
   }
@@ -366,19 +368,40 @@ export const trimMap = async ({
     }
     const effect = Boolean(materialNames) && isEffectMaterial(describedBy);
 
+    // VRF splits static world aggregates into fragments. Their names no longer
+    // match the .dmx table, but they still carry world atlas coordinates.
+    // Keep the name check for standalone props, which can use UV1 for detail.
+    const worldAggregate = /^n\d+_lr\d+_agg_(?:(?:no)?merge|model)_/i.test(
+      mesh.getName(),
+    );
+    const worldSurface =
+      worldAggregate || /^n\d+_lr\d+_c\d+_/i.test(mesh.getName());
     for (const primitive of mesh.listPrimitives()) {
-      // Props are model instances rather than world geometry, and they were lit at
-      // runtime in the game, so they carry no atlas UV and cannot be lightmapped.
-      // There are five of them in kz_victoria, ten triangles in total.
+      const used = withTextures && materialUvs.get(primitive.getMaterial());
+      const materialUsesUv1 = used && used.has(LIGHTMAP_UV);
       const lit = Boolean(
         lightmap &&
+        !materialUsesUv1 &&
         primitive.getAttribute(LIGHTMAP_UV) &&
-        (!materialNames || named),
+        (!materialNames || named || worldAggregate),
       );
       primitive.setExtras({
         ...primitive.getExtras(),
         kzLightmapUv: lit ? 1 : null,
       });
+      if (
+        lit &&
+        worldSurface &&
+        primitive.getAttribute("TEXCOORD_2") &&
+        !(used && used.has("TEXCOORD_2"))
+      ) {
+        const detail = primitive.getAttribute(LIGHTMAP_UV);
+        primitive.setAttribute(
+          LIGHTMAP_UV,
+          primitive.getAttribute("TEXCOORD_2"),
+        );
+        primitive.setAttribute("TEXCOORD_2", detail);
+      }
       if (lit && lightmapUvScale.some((value) => value !== 1)) {
         const atlasUv = primitive.getAttribute(LIGHTMAP_UV).clone();
         const values = atlasUv.getArray().slice();
@@ -418,8 +441,7 @@ export const trimMap = async ({
         }
         litSurfaces += 1;
       } else if (lightmap) {
-        // Nothing addresses the atlas, so drop the UV set with everything else.
-        primitive.setAttribute(LIGHTMAP_UV, null);
+        if (!materialUsesUv1) primitive.setAttribute(LIGHTMAP_UV, null);
         unlitSurfaces += 1;
       }
       if (withTextures) {

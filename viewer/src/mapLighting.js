@@ -54,6 +54,11 @@ irradiance = vec3( 0.0 );`,
       shader.fragmentShader = shader.fragmentShader.replace(
         "#include <lights_fragment_end>",
         `#include <lights_fragment_end>
+// A fixed exposure loses detail in deep shade without the game's probes.
+// Keep a small, cool sky contribution on upward-facing surfaces.
+float kzUp = inverseTransformDirection(geometryNormal, viewMatrix).y * 0.5 + 0.5;
+vec3 kzFill = mix(vec3(0.035,0.038,0.048), vec3(0.14,0.20,0.29), kzUp);
+reflectedLight.indirectDiffuse += material.diffuseColor * kzFill / (1.0 + lightMapIrradiance);
 float kzVisibility = clamp(1.0 - dot(texture2D(kzSunShadows, vLightMapUv), kzSunShadowMask), 0.0, 1.0);
 IncidentLight kzSun;
 kzSun.visible = true;
@@ -69,7 +74,7 @@ ${sun.renderSpecular === false ? "reflectedLight.directSpecular = kzPreviousSpec
   };
   // Range is a uniform, so maps with different ranges share the same program.
   material.customProgramCacheKey = () =>
-    `${previousKey}:kz-hdr-lightmap-v3:${descriptor.encoding}:${excludeSceneLights}:${hasSun}:${sun?.renderDiffuse}:${sun?.renderSpecular}`;
+    `${previousKey}:kz-hdr-lightmap-v4:${descriptor.encoding}:${excludeSceneLights}:${hasSun}:${sun?.renderDiffuse}:${sun?.renderSpecular}`;
   material.userData.kzLightmapEncoding = descriptor.encoding;
   material.needsUpdate = true;
 };

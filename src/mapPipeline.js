@@ -190,6 +190,14 @@ const cleanupConversionArtifacts = async ({
       recursive: true,
       force: true,
     }),
+    rm(containedPath(workDir, "export", `${mapName}.glb`), { force: true }),
+    rm(containedPath(workDir, "export", `${mapName}_physics.glb`), {
+      force: true,
+    }),
+    rm(containedPath(workDir, "worldnodes", mapName), {
+      recursive: true,
+      force: true,
+    }),
     rm(containedPath(workDir, "maps", `${mapName}.vpk`), { force: true }),
     rm(containedPath(workDir, "content", mapName), {
       recursive: true,
@@ -545,10 +553,8 @@ export const convertMap = async ({
         : "exporting world geometry to glTF…",
     );
     const exportDir = containedPath(workDir, "export", mapName);
-    // CLI 20.x writes a single -f match to the exact -o path plus extension, so the
-    // world lands beside exportDir as `<mapName>.glb` rather than inside it, with the
-    // collision mesh as `<mapName>_physics.glb`. Clear both layouts so a stale file
-    // can never be mistaken for this run's output.
+    // CLI 20.x treats a nonexistent output directory as a filename for a
+    // single match. Pre-create it so the textures stay isolated per map.
     const flatGlb = containedPath(workDir, "export", `${mapName}.glb`);
     await Promise.all([
       rm(exportDir, { recursive: true, force: true }),
@@ -557,6 +563,7 @@ export const convertMap = async ({
         force: true,
       }),
     ]);
+    await mkdir(exportDir, { recursive: true });
     await run(
       cli,
       [
@@ -582,9 +589,6 @@ export const convertMap = async ({
     if (!existsSync(raw)) {
       throw new Error(`the exporter produced no world.glb for ${mapName}`);
     }
-    // The flat layout skips creating exportDir, but the trim and optimize steps
-    // still write their intermediates inside it.
-    await mkdir(exportDir, { recursive: true });
 
     // 3d. The map's real sky, written beside the .glb rather than into it: glTF has no
     // slot for a scene background, and the viewer wants it as an equirectangular image
@@ -609,6 +613,7 @@ export const convertMap = async ({
               toolsDir,
               cli,
               paths: [skyName],
+              siblings: false,
               log,
             });
         if (missing.length) {
@@ -616,6 +621,7 @@ export const convertMap = async ({
         } else {
           sky = await buildSky({
             cli,
+            toolsDir,
             gameDir,
             cs2Dir,
             skyName,

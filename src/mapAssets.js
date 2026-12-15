@@ -21,9 +21,9 @@ import { createReadStream } from "node:fs";
 import { join } from "node:path";
 
 export const MAP_ASSET_SCHEMA_VERSION = 1;
-export const MAP_PIPELINE_VERSION = 3;
+export const MAP_PIPELINE_VERSION = 4;
 
-export const publishedGeometryPath = async (outputDir, mapName) => {
+export const publishedGeometry = async (outputDir, mapName) => {
   if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(mapName))
     throw new Error("Invalid map name");
   const path = join(outputDir, `${mapName}.assets.json`);
@@ -31,7 +31,8 @@ export const publishedGeometryPath = async (outputDir, mapName) => {
   try {
     manifest = JSON.parse(await readFile(path, "utf8"));
   } catch (error) {
-    if (error.code === "ENOENT") return join(outputDir, `${mapName}.glb`);
+    if (error.code === "ENOENT")
+      return { path: join(outputDir, `${mapName}.glb`), pipelineVersion: 0 };
     throw error;
   }
   if (
@@ -40,7 +41,8 @@ export const publishedGeometryPath = async (outputDir, mapName) => {
     !/^[a-f0-9]{24}$/.test(manifest.activeRevision ?? "")
   )
     throw new Error("Invalid published map manifest");
-  const entry = manifest.revisions?.[manifest.activeRevision]?.files?.geometry;
+  const active = manifest.revisions?.[manifest.activeRevision];
+  const entry = active?.files?.geometry;
   const prefix = `${mapName}.assets/${manifest.activeRevision}/`;
   if (
     !entry?.url?.startsWith(prefix) ||
@@ -48,8 +50,14 @@ export const publishedGeometryPath = async (outputDir, mapName) => {
     entry.url.includes("..")
   )
     throw new Error("Invalid geometry descriptor");
-  return join(outputDir, entry.url);
+  return {
+    path: join(outputDir, entry.url),
+    pipelineVersion: active.converter?.pipelineVersion ?? 0,
+  };
 };
+
+export const publishedGeometryPath = async (outputDir, mapName) =>
+  (await publishedGeometry(outputDir, mapName)).path;
 
 const sha256Bytes = (bytes) => createHash("sha256").update(bytes).digest("hex");
 

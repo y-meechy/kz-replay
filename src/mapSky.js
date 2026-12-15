@@ -1,12 +1,12 @@
 // Preserve the source sky's HDR pixels. VRF exports its cubemap to latlong EXR;
 // exposure belongs to the final renderer, after sky and surfaces share a scene.
 
-import { readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { EXRLoader } from "three/addons/loaders/EXRLoader.js";
 import { downsampleExr } from "./hdrImage.js";
-import { cs2IndexPath } from "./cs2Content.js";
+import { cs2IndexPath, ensureCs2Assets } from "./cs2Content.js";
 import { runTool as run } from "./toolProcess.js";
 
 const BIG_OUTPUT = { maxBuffer: 64 * 1024 * 1024 };
@@ -28,6 +28,7 @@ export const readSkyName = async ({
 }) => {
   const dumpDir = join(workDir, "entities", mapName);
   await rm(dumpDir, { recursive: true, force: true });
+  await mkdir(dumpDir, { recursive: true });
   try {
     // Swallowed, like every other step in here: a map is worth having without its sky,
     // and the viewer's own gradient is a perfectly good fallback. Left to throw, one
@@ -103,6 +104,7 @@ export const buildSky = async ({
   cli,
   cs2Dir,
   gameDir = null,
+  toolsDir,
   skyName,
   workDir,
   // Target width of the latlong image; null keeps the source resolution.
@@ -111,6 +113,7 @@ export const buildSky = async ({
 }) => {
   const dumpDir = join(workDir, "sky");
   await rm(dumpDir, { recursive: true, force: true });
+  await mkdir(dumpDir, { recursive: true });
 
   try {
     const localMaterial = gameDir && join(gameDir, `${skyName}_c`);
@@ -133,6 +136,22 @@ export const buildSky = async ({
     }
     const textureBase = textureName.replace(/\.vtex$/i, "");
     const localTexture = gameDir && join(gameDir, `${textureName}_c`);
+    // A Workshop material can reference a stock sky with a different name.
+    // Its bytes may still be holes in a sparse VPK, even when the file exists.
+    if (!localTexture || !existsSync(localTexture)) {
+      const { missing } = await ensureCs2Assets({
+        cs2Dir,
+        toolsDir,
+        cli,
+        paths: [textureName],
+        siblings: false,
+        log,
+      });
+      if (missing.length) {
+        log(`sky texture ${textureName} is unavailable, keeping the gradient`);
+        return null;
+      }
+    }
     await run(
       cli,
       localTexture && existsSync(localTexture)

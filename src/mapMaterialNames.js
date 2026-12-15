@@ -9,13 +9,33 @@
 // `n0_lr0_c24_s_cb_nv_mesh_meshset_0.dmx` and the mesh it describes arrives in the
 // glTF as `n0_lr0_c24_s_cb_nv_mesh.meshset_0`, so only the separator differs.
 
-import { readdir, readFile, rm } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import { runTool as run } from "./toolProcess.js";
 
 // The node dumps are binary, and the paths sit in them as plain ASCII.
 const MATERIAL_PATH = /materials\/[a-zA-Z0-9_/.-]+\.vmat/g;
+
+// A single world node (kz_warrior) can exceed V8's maximum string size.
+// Carry the trailing path fragment across reads, including a partial prefix.
+export const materialPaths = async (chunks) => {
+  const paths = new Set();
+  let tail = "";
+  for await (const chunk of chunks) {
+    const text = tail + chunk;
+    // Keep an unfinished path out of the matcher until its terminator arrives.
+    // Bound the lookbehind even if the binary contains a long run of ASCII.
+    tail = /[a-zA-Z0-9_/.-]+$/.exec(text.slice(-4096))?.[0] ?? "";
+    for (const match of text
+      .slice(0, text.length - tail.length)
+      .matchAll(MATERIAL_PATH))
+      paths.add(match[0]);
+  }
+  for (const match of tail.matchAll(MATERIAL_PATH)) paths.add(match[0]);
+  return [...paths];
+};
 
 /** `a.meshset_0` and `a_meshset_0` are the same mesh, written by different tools. */
 const normalise = (name) => name.toLowerCase().replace(/[.]/g, "_");
@@ -64,8 +84,12 @@ export const readMaterialNames = async ({
   const paths = new Set();
   for (const file of files) {
     if (!file.endsWith(".dmx")) continue;
-    const contents = await readFile(join(nodeDir, file), "latin1");
-    const matches = [...new Set(contents.match(MATERIAL_PATH) ?? [])];
+    const matches = await materialPaths(
+      createReadStream(join(nodeDir, file), {
+        encoding: "latin1",
+        highWaterMark: 1024 * 1024,
+      }),
+    );
     for (const path of matches) paths.add(path.toLowerCase());
     if (matches.length === 0) continue;
     // A mesh set can list more than one material when it was built from several.

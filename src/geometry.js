@@ -1,11 +1,11 @@
 // Keep a directory of converted map geometry up to date.
 //
 // Converting one map means a few hundred megabytes of workshop download plus a
-// Source 2 export, so it takes minutes, and there are 85 maps. That rules out doing
+// Source 2 export, so it takes minutes per map. That rules out doing
 // it on demand for a deployed site and rules out doing all of it in one go. So:
 //
 //   - a manifest records what has been converted, from which version of the map
-//   - a run only touches maps that are missing or whose checksum has changed
+//   - a run only touches maps that are missing, republished or built by older pipelines
 //   - a run stops when its time budget is spent and picks up where it left off
 //   - a map that fails is retried, but only a few times, so one broken map cannot
 //     eat every nightly run forever
@@ -17,7 +17,11 @@ import { readFile, writeFile, mkdir, rename, rm, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { cleanupTemporaryGlb, convertMap, validateGlb } from "./mapPipeline.js";
-import { publishedGeometryPath } from "./mapAssets.js";
+import {
+  MAP_PIPELINE_VERSION,
+  publishedGeometry,
+  publishedGeometryPath,
+} from "./mapAssets.js";
 import { exporterRelease } from "./mapEnvironment.js";
 import { runTool } from "./toolProcess.js";
 
@@ -31,8 +35,12 @@ const MAX_ATTEMPTS = 3;
  * catches up. Counting tries per converter release means upgrading it retries every
  * map that was given up on, without anyone resetting the manifest by hand.
  */
-const attemptsWith = (entry, converter) =>
-  (entry?.converter ?? null) === converter ? (entry?.attempts ?? 0) : 0;
+const attemptsWith = (entry, converter, map) =>
+  entry?.attemptedPipeline === MAP_PIPELINE_VERSION &&
+  entry.attemptedChecksum === (map.checksum ?? null) &&
+  entry.converter === converter
+    ? (entry.attempts ?? 0)
+    : 0;
 
 /** Source2Viewer's message for a resource written by a newer Source 2 compiler. */
 export const isNewerFormatError = (message) =>
@@ -88,7 +96,10 @@ const writeManifest = async (path, manifest) => {
  * the API is the version marker.
  */
 const needsWork = async (map, entry, outputDir) => {
-  const file = await publishedGeometryPath(outputDir, map.name);
+  const { path: file, pipelineVersion } = await publishedGeometry(
+    outputDir,
+    map.name,
+  );
   if (!existsSync(file)) return "missing";
   try {
     await validateGlb(file);
@@ -96,11 +107,11 @@ const needsWork = async (map, entry, outputDir) => {
     if (entry) entry.error = error.message;
     return "incomplete geometry";
   }
-  if (entry?.error) return "previous conversion failed";
-  if (!entry) return null;
-  if (map.checksum && entry.checksum && map.checksum !== entry.checksum) {
+  if (map.checksum && entry?.checksum && map.checksum !== entry.checksum) {
     return "map was republished";
   }
+  if (pipelineVersion < MAP_PIPELINE_VERSION) return "pipeline upgrade";
+  if (entry?.error) return "previous conversion failed";
   return null;
 };
 
@@ -170,6 +181,7 @@ export const convertPendingMaps = async ({
   // a machine that cannot reach Steam's content depot.
   withSky = true,
   log = () => {},
+  convert = convertMap,
 }) => {
   const manifest = await readManifest(manifestPath);
   const converter = await converterRelease(toolsDir);
@@ -198,16 +210,20 @@ export const convertPendingMaps = async ({
     .filter((candidate) => candidate.reason !== null)
     .filter(
       (candidate) =>
-        force || attemptsWith(candidate.entry, converter) < MAX_ATTEMPTS,
+        force ||
+        attemptsWith(candidate.entry, converter, candidate.map) < MAX_ATTEMPTS,
     )
-    // Newest approvals first: a map that has just appeared is the one people are
-    // looking for, and it is also the one most likely to be missing.
-    .sort((a, b) =>
-      (b.map.approvedAt ?? "").localeCompare(a.map.approvedAt ?? ""),
+    // A long pipeline migration must never starve new or republished maps.
+    .sort(
+      (a, b) =>
+        Number(a.reason === "pipeline upgrade") -
+          Number(b.reason === "pipeline upgrade") ||
+        (b.map.approvedAt ?? "").localeCompare(a.map.approvedAt ?? ""),
     );
 
   const givenUp = maps.filter(
-    (map) => attemptsWith(manifest.maps[map.name], converter) >= MAX_ATTEMPTS,
+    (map) =>
+      attemptsWith(manifest.maps[map.name], converter, map) >= MAX_ATTEMPTS,
   ).length;
 
   log(
@@ -233,7 +249,7 @@ export const convertPendingMaps = async ({
     const started = Date.now();
 
     try {
-      const { path, simplifyError } = await convertMap({
+      const { path, simplifyError } = await convert({
         mapName: map.name,
         workshopId: map.workshopId,
         toolsDir,
@@ -252,17 +268,24 @@ export const convertPendingMaps = async ({
         convertedAt: new Date().toISOString(),
         seconds: Math.round((Date.now() - started) / 1000),
         converter,
+        pipelineVersion: MAP_PIPELINE_VERSION,
         attempts: 0,
         error: null,
       };
       result.converted.push(map.name);
       log(`  ${map.name}: done, ${(size / 1e6).toFixed(1)} MB`);
     } catch (error) {
+      // A failed upgrade leaves the valid published bundle in place. Keep
+      // its 3D badge and record the upgrade failure separately for retries.
+      const upgrade = reason === "pipeline upgrade";
       manifest.maps[map.name] = {
         ...(manifest.maps[map.name] ?? {}),
-        attempts: attemptsWith(manifest.maps[map.name], converter) + 1,
+        attemptedPipeline: MAP_PIPELINE_VERSION,
+        attemptedChecksum: map.checksum ?? null,
+        attempts: attemptsWith(manifest.maps[map.name], converter, map) + 1,
         converter,
-        error: error.message,
+        error: upgrade ? null : error.message,
+        upgradeError: upgrade ? error.message : null,
         triedAt: new Date().toISOString(),
       };
       const newerFormat = isNewerFormatError(error.message);
