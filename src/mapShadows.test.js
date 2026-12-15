@@ -94,3 +94,23 @@ test("water keeps replay uniforms and authored shadow sampling together", () => 
   assert.match(shader.vertexShader, /kzWaterPosition/);
   assert.ok(mat.color.g > mat.color.r);
 });
+
+test("baked metal receives indirect specular light without a sun or cubemap", () => {
+  const mat = new THREE.MeshStandardMaterial({ metalness: 1 });
+  configureLightmapEncoding(mat, {
+    encoding: "rgbm8-linear",
+    range: 8,
+    excludeSceneLights: true,
+  });
+  const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
+  mat.onBeforeCompile(shader);
+  const fragment = shader.fragmentShader;
+  const fallback = fragment.indexOf(
+    "radiance += metalnessFactor * lightMapIrradiance",
+  );
+  assert.ok(fallback > fragment.indexOf("vec3 lightMapIrradiance ="));
+  assert.ok(fallback < fragment.indexOf("#include <lights_fragment_end>"));
+  assert.match(fragment, /!defined\( USE_ENVMAP \)/);
+  assert.doesNotMatch(fragment, /kzSunShadows/);
+  mat.dispose();
+});

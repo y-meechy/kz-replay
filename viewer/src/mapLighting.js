@@ -50,6 +50,17 @@ reflectedLight.directSpecular = vec3( 0.0 );
 irradiance = vec3( 0.0 );`,
       );
     }
+    // A metal has no diffuse lobe. Without a local cubemap it otherwise
+    // renders black indoors, even with bright baked light on the surface.
+    // Approximate incident radiance from the same irradiance sample and let
+    // Three's specular BRDF handle roughness and the grazing angle.
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <lights_fragment_end>",
+      `#if defined( RE_IndirectSpecular ) && defined( USE_LIGHTMAP ) && !defined( USE_ENVMAP )
+radiance += metalnessFactor * lightMapIrradiance * RECIPROCAL_PI;
+#endif
+#include <lights_fragment_end>`,
+    );
     if (hasSun) {
       shader.fragmentShader = shader.fragmentShader.replace(
         "#include <lights_fragment_end>",
@@ -74,7 +85,7 @@ ${sun.renderSpecular === false ? "reflectedLight.directSpecular = kzPreviousSpec
   };
   // Range is a uniform, so maps with different ranges share the same program.
   material.customProgramCacheKey = () =>
-    `${previousKey}:kz-hdr-lightmap-v4:${descriptor.encoding}:${excludeSceneLights}:${hasSun}:${sun?.renderDiffuse}:${sun?.renderSpecular}`;
+    `${previousKey}:kz-hdr-lightmap-v5:${descriptor.encoding}:${excludeSceneLights}:${hasSun}:${sun?.renderDiffuse}:${sun?.renderSpecular}`;
   material.userData.kzLightmapEncoding = descriptor.encoding;
   material.needsUpdate = true;
 };

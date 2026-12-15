@@ -108,7 +108,10 @@ An explicit texture binding takes priority. Check the coverage counts in
 `audit.trim.lightmap` after rebuilding with `node bin/kzreplay.js map <name>`.
 The Grotto web build went from 135 to 941 lightmapped surfaces out of 946.
 
-Versioned lightmapped surfaces exclude scene lights. In sunlit maps a small
+Versioned lightmapped surfaces exclude scene lights. When no environment map is
+bound, metals use the baked irradiance to estimate incoming radiance. This
+retains roughness and viewing angle but cannot show local reflected objects.
+In sunlit maps a small
 hemisphere fill preserves detail at fixed exposure. On older bundles where
 most surfaces lack atlas coordinates, the viewer renders one static shadow map
 around the replay route using the authored sun direction and colour. It costs
